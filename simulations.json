@@ -16,7 +16,7 @@
   {
     "slug": "tight-binding-bands",
     "title": "Tight-binding Band Structures",
-    "desc": "Explore tight-binding bands for graphene, hBN, dichalcogenides, silicon and GaAs. Adjust model parameters and inspect band paths, k-plane maps and 3D surfaces.",
+    "desc": "Explore tight-binding models for 2D crystals, diamond, zincblende, wurtzite and rock salt. Inspect band paths, reciprocal-space views and conventional unit cells.",
     "tags": ["solid-state physics", "band structure", "tight binding"],
     "on": true
   },

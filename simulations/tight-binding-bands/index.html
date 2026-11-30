@@ -25,7 +25,8 @@ button{font:inherit;font-size:14px;padding:5px 12px;cursor:pointer;color:var(--i
 .box{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:8px;margin-bottom:16px}
 canvas{display:block;width:100%;border-radius:4px;background:var(--plot);border:1px solid var(--rule)}
 #cBand{aspect-ratio:16/9}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:760px){.two{grid-template-columns:1fr}}
-#cMap,#c3{aspect-ratio:1/1}#c3{cursor:grab;touch-action:none}
+.cellbox{width:calc((100% - 12px)/2)}@media(max-width:760px){.cellbox{width:100%}}
+#cMap,#c3,#cCell{aspect-ratio:1/1}#c3,#cCell{cursor:grab;touch-action:none}
 .cap{font-size:14px;color:var(--muted);margin:4px 2px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}dt{color:var(--muted)}dd{margin:0;font-weight:600;text-align:right}
 details{border-top:1px solid var(--rule);padding-top:8px;font-size:14px}summary{cursor:pointer;font-weight:600;font-size:15px}
@@ -56,6 +57,7 @@ math{font-family:"Latin Modern Math","STIX Two Math","Cambria Math","Noto Sans M
   <div class="box"><canvas id="cMap"></canvas><div class="cap"><span id="mapcap"></span></div></div>
   <div class="box"><canvas id="c3"></canvas><div class="cap"><span>Drag to rotate (energy axis up)</span><button id="reset">Reset view</button></div></div>
  </div>
+ <div class="box cellbox"><canvas id="cCell" aria-label="Conventional unit cell"></canvas><div class="cap"><span id="cellcap"></span><button id="resetCell">Reset cell view</button></div><p class="hint" id="celllegend"></p></div>
 </section>
 <section class="side">
  <div class="grp"><h2>Extracted quantities</h2><dl id="res"></dl></div>
@@ -65,7 +67,8 @@ math{font-family:"Latin Modern Math","STIX Two Math","Cambria Math","Noto Sans M
   <li>Wallace, Phys. Rev. 71, 622 (1947); Castro Neto et al., Rev. Mod. Phys. 81, 109 (2009): honeycomb π bands, t′ term.</li>
   <li>Semenoff, Phys. Rev. Lett. 53, 2449 (1984): staggered on-site energy opens the Dirac gap (hBN).</li>
   <li>Liu, Shan, Yao, Yao, Xiao, Phys. Rev. B 88, 085433 (2013), arXiv:1305.6089: three-band MX<sub>2</sub> model, Eqs. (4)–(11), (13)–(22), parameters from Tables II and III (GGA).</li>
-  <li>Vogl, Hjalmarson, Dow, J. Phys. Chem. Solids 44, 365 (1983): sp<sup>3</sup>s* model and parameters.</li></ul></details></div>
+  <li>Vogl, Hjalmarson, Dow, J. Phys. Chem. Solids 44, 365 (1983): sp<sup>3</sup>s* model and parameters.</li>
+  <li><a href="https://doi.org/10.17188/1196748">Materials Project: ZnO crystal structure</a>; <a href="https://www.gan.msm.cam.ac.uk/resources/crystalmodels/cscl-and-nacl">Cambridge Centre for Gallium Nitride: rock-salt structure</a>.</li></ul></details></div>
 </section>
 </div>
 <script>
@@ -119,6 +122,31 @@ function zbH(k,p,a,A,B){
   set(4,j,p.Vssapc*gr[j],p.Vssapc*gi[j]);set(j,4,-p.Vpassc*gr[j],-p.Vpassc*gi[j]);
   for(let i=1;i<4;i++){const v=i===j?p.Vxx:p.Vxy,g=i===j?0:6-i-j;set(i,j,v*gr[g],v*gi[g])}}
 }
+// Illustrative s-orbital models, with explicit bonds in real-space Å.
+function rockH(k,p,a,A,B){
+ const f=2*(cs(k[0]*a/2)+cs(k[1]*a/2)+cs(k[2]*a/2));
+ A[0]=p.eA;A[3]=p.eB;A[1]=A[2]=p.t*f;
+}
+function wurtziteBonds(p,a){
+ const c=Math.max(.1,p.c),u=Math.max(.05,Math.min(.45,p.u));
+ const basis=[[0,0,0],[a/2,a/(2*SQ3),c/2]];
+ const anions=basis.map(v=>[v[0],v[1],v[2]+u*c]);
+ return basis.map(v=>{
+  let options=[];
+  for(let j=0;j<2;j++)for(let n=-1;n<=1;n++)for(let l=-1;l<=1;l++)for(let z=-1;z<=1;z++){
+   let d=[anions[j][0]+a*(n-l/2)-v[0],anions[j][1]+a*SQ3*l/2-v[1],anions[j][2]+z*c-v[2]];
+   options.push({j,d,r:Math.hypot(...d)});
+  }
+  return options.sort((x,y)=>x.r-y.r).slice(0,4);
+ });
+}
+function wzH(k,p,a,A,B){
+ A[0]=A[5]=p.eA;A[10]=A[15]=p.eB;
+ for(let i=0;i<2;i++)for(const bond of p.bonds[i]){
+  const j=2+bond.j,phase=k[0]*bond.d[0]+k[1]*bond.d[1]+k[2]*bond.d[2],re=p.t*cs(phase),im=p.t*sn(phase);
+  A[4*i+j]+=re;B[4*i+j]+=im;A[4*j+i]+=re;B[4*j+i]-=im;
+ }
+}
 const SI={a:5.431,Esa:-4.2,Epa:1.715,Ssa:6.685,Esc:-4.2,Epc:1.715,Ssc:6.685,Vss:-8.3,Vxx:1.715,Vxy:4.575,Vsapc:5.7292,Vpasc:5.7292,Vssapc:5.3749,Vpassc:5.3749};
 const GAAS={a:5.653,Esa:-8.3431,Epa:1.0414,Ssa:8.5914,Esc:-2.6569,Epc:3.6686,Ssc:6.7386,Vss:-6.4513,Vxx:1.9546,Vxy:5.0779,Vsapc:4.48,Vpasc:5.7839,Vssapc:4.8422,Vpassc:4.8077};
 const MOS=(o)=>Object.assign({e1:0,e2:0,t0:0,t1:0,t2:0,t11:0,t12:0,t22:0,r0:0,r1:0,r2:0,r11:0,r12:0,u0:0,u1:0,u2:0,u11:0,u12:0,u22:0},o);
@@ -137,6 +165,16 @@ const MODELS={
   presets:{"MoS₂ NN, GGA (Table II)":MOS(MOS_NN),"MoS₂ up to 3rd NN, GGA (Table III)":MOS_TNN,"WSe₂ up to 3rd NN, GGA (Table III)":WSE_TNN},
   note:"Basis d_z², d_xy, d_x²−y². r and u are 2nd and 3rd neighbour hoppings; set them to 0 for the NN model. Spin-orbit coupling is not included.",
   path:a=>[["Γ",[0,0,0]],["K",[4*PI/(3*a),0,0]],["M",[PI/a,PI/(SQ3*a),0]],["Γ",[0,0,0]]]},
+ rock:{name:"3D rock salt: NaCl",n:2,nv:1,dim:3,H:rockH,
+  keys:[["eA","ε (Na)"],["eB","ε (Cl)"],["t","t (NN)"]],
+  presets:{"Rock salt (NaCl geometry; illustrative bands)":{a:5.64,eA:3,eB:-3,t:1}},
+  note:"Minimal one-orbital-per-ion model with six nearest neighbors; hopping and on-site energies are illustrative, not a NaCl band fit.",
+  path:a=>{const f=2*PI/a;return [["L",[f/2,f/2,f/2]],["Γ",[0,0,0]],["X",[f,0,0]],["W",[f,f/2,0]],["K",[.75*f,.75*f,0]],["Γ",[0,0,0]]] }},
+ wz:{name:"3D wurtzite: ZnO",n:4,nv:2,dim:3,H:wzH,
+  keys:[["c","c (Å)"],["u","u (fraction of c)"],["eA","ε (Zn)"],["eB","ε (O)"],["t","t (NN)"]],
+  presets:{"Wurtzite (ZnO geometry; illustrative bands)":{a:3.25,c:5.207,u:.382,eA:2,eB:-2,t:1}},
+  note:"Four-orbital, nearest-neighbor model (one s orbital per atom). ZnO geometry is approximate; the energies are illustrative and are not a fitted ZnO band structure.",
+  path:a=>{const c=Math.max(.1,P.c),k=2*PI/c;return [["Γ",[0,0,0]],["M",[PI/a,PI/(SQ3*a),0]],["K",[4*PI/(3*a),0,0]],["Γ",[0,0,0]],["A",[0,0,k/2]],["L",[PI/a,PI/(SQ3*a),k/2]],["H",[4*PI/(3*a),0,k/2]],["A",[0,0,k/2]]] }},
  zb:{name:"3D diamond / zincblende: Si, GaAs",n:10,nv:4,dim:3,H:zbH,
   keys:[["Esa","E(s,a)"],["Epa","E(p,a)"],["Ssa","E(s*,a)"],["Esc","E(s,c)"],["Epc","E(p,c)"],["Ssc","E(s*,c)"],["Vss","V(s,s)"],["Vxx","V(x,x)"],["Vxy","V(x,y)"],["Vsapc","V(sa,pc)"],["Vpasc","V(pa,sc)"],["Vssapc","V(s*a,pc)"],["Vpassc","V(pa,s*c)"]],
   presets:{"Si (diamond): anion = cation":SI,"GaAs (zincblende)":GAAS},
@@ -163,7 +201,7 @@ function calcPath(){
   off+=seg[i];vx.push(off)}
  path={V,X,E,vx,L};
 }
-function gridDomain(){return m.dim===3?2*PI/a*1.05:4*PI/(3*a)*1.1}
+function gridDomain(){return m.dim===3&&mid!=="wz"?2*PI/a*1.05:4*PI/(3*a)*1.1}
 function calcGrid(){
  const R=m.dim===3?34:64,h=gridDomain(),kz=m.dim===3?parseFloat($("kz").value)*2*PI/a:0,vb=new Float32Array(R*R),cb=new Float32Array(R*R);
  for(let i=0;i<R;i++)for(let j=0;j<R;j++){const e=bands([-h+2*h*i/(R-1),-h+2*h*j/(R-1),kz]);vb[i*R+j]=e[m.nv-1];cb[i*R+j]=e[m.nv]}
@@ -213,8 +251,41 @@ function drawBands(ex){
 }
 function niceStep(s){const p=Math.pow(10,Math.floor(Math.log10(s))),f=s/p;return (f<1.5?1:f<3.5?2:f<7.5?5:10)*p}
 function bzOutline(){
- if(m.dim===2){const K=4*PI/(3*a);return [0,1,2,3,4,5].map(i=>[K*cs(i*PI/3),K*sn(i*PI/3)])}
+ if(m.dim===2||mid==="wz"){if(mid==="wz"&&Math.abs(grid.kz)>PI/P.c+1e-9)return null;const K=4*PI/(3*a);return [0,1,2,3,4,5].map(i=>[K*cs(i*PI/3),K*sn(i*PI/3)])}
  if(grid.kz!==0)return null;const q=PI/a;return [[2,1],[1,2],[-1,2],[-2,1],[-2,-1],[-1,-2],[1,-2],[2,-1]].map(p=>[p[0]*q,p[1]*q]);
+}
+// The monolayers have 2D primitive cells; bulk structures use conventional cells.
+let cellView={yaw:-.65,pitch:.45};
+function cellGeometry(){
+ const hex=mid==="hex"||mid==="mos"||mid==="wz",layer=mid==="hex"||mid==="mos";
+ const vectors=hex?[[a,0,0],[a/2,SQ3*a/2,0],[0,0,mid==="wz"?P.c:0]]:[[a,0,0],[0,a,0],[0,0,a]];
+ let basis,labels;
+ const preset=($("model").value.split("|")[1]||"");
+ if(mid==="hex"){basis=[[0,0,0,0],[1/3,1/3,0,1]];labels=preset.startsWith("hBN")?["B (A)","N (B)"]:["C (A)","C (B)"]}
+ else if(mid==="mos"){basis=[[0,0,0,0],[1/3,1/3,-.32*a,1],[1/3,1/3,.32*a,1]];labels=preset.startsWith("WSe")?["W","Se"]:["Mo","S"]}
+ else if(mid==="wz"){basis=[[0,0,0,0],[1/3,1/3,.5*P.c,0],[0,0,P.u*P.c,1],[1/3,1/3,(.5+P.u)*P.c,1]];labels=["Zn", "O"]}
+ else {const fcc=[[0,0,0],[0,.5,.5],[.5,0,.5],[.5,.5,0]],shift=mid==="rock"?[.5,0,0]:[.25,.25,.25];basis=fcc.map(v=>[...v.map(n=>n*a),0]).concat(fcc.map(v=>[...v.map((n,i)=>((n+shift[i])%1)*a),1]));labels=mid==="rock"?["Na","Cl"]:(preset.startsWith("Si")?["Si","Si"]:["anion (As)", "cation (Ga)"])}
+ // Cubic coordinates are Cartesian; hexagonal in-plane coordinates are fractional.
+ let atoms=[];
+ if(hex){for(const b of basis)for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=layer?0:-1;k<=(layer?0:1);k++){
+  const f=b[0]+i,g=b[1]+j,z=b[2]+k*(mid==="wz"?P.c:0);
+  if(f>=-1e-8&&f<=1+1e-8&&g>=-1e-8&&g<=1+1e-8&&(layer||z>=-1e-8&&z<=P.c+1e-8))atoms.push({p:[a*(f+g/2),a*SQ3*g/2,z],kind:b[3]});
+ }}else for(const b of basis)for(let i=0;i<=1;i++)for(let j=0;j<=1;j++)for(let k=0;k<=1;k++){
+  const p=[b[0]+i*a,b[1]+j*a,b[2]+k*a];if(p.every(q=>q<=a+1e-8))atoms.push({p,kind:b[3]});
+ }
+ return {vectors,atoms,labels,layer};
+}
+function drawCell(){
+ const [ctx,W,H]=fit($("cCell")),{vectors:v,atoms,labels,layer}=cellGeometry(),add=(p,q)=>p.map((n,i)=>n+q[i]);ctx.clearRect(0,0,W,H);
+ const center=v.reduce((p,q)=>add(p,q),[0,0,0]).map(x=>x/2),cy=cs(cellView.yaw),sy=sn(cellView.yaw),cp=cs(cellView.pitch),sp=sn(cellView.pitch);
+ const corners=layer?[[0,0,0],v[0],add(v[0],v[1]),v[1]]:Array.from({length:8},(_,i)=>v.reduce((p,q,j)=>i&(1<<j)?add(p,q):p,[0,0,0]));
+ const radius=Math.max(...corners.concat(atoms.map(atom=>atom.p)).map(p=>Math.hypot(...p.map((n,i)=>n-center[i]))));
+ const scale=.43*Math.min(W,H)/radius;
+ function pr(p){let [x,y,z]=p.map((n,i)=>n-center[i]),X=x*cy-y*sy,Y=x*sy+y*cy;return [W/2+scale*X,H/2-scale*(z*cp-Y*sp),Y*cp+z*sp]}
+ ctx.strokeStyle=css("--rule");ctx.lineWidth=1.5;ctx.beginPath();if(layer){corners.forEach((p,i)=>{let q=pr(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});ctx.closePath()}else for(let i=0;i<8;i++)for(let j=0;j<3;j++)if(!(i&(1<<j))){let p=pr(corners[i]),q=pr(corners[i|(1<<j)]);ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1])}ctx.stroke();
+ atoms.map(atom=>({...atom,q:pr(atom.p)})).sort((x,y)=>x.q[2]-y.q[2]).forEach(atom=>{ctx.beginPath();ctx.fillStyle=css(atom.kind?"--cb":"--vb");ctx.arc(atom.q[0],atom.q[1],Math.max(4,Math.min(9,scale*a*.06)),0,2*PI);ctx.fill();ctx.strokeStyle=css("--plot");ctx.lineWidth=1;ctx.stroke()});
+ $("cellcap").textContent=(layer?"2D primitive cell":"Conventional unit cell")+" · drag to rotate";
+ $("celllegend").textContent="Blue: "+labels[0]+" · pink: "+labels[1]+(mid==="mos"?" · layer thickness schematic":"")+" · boundary atoms are shared between cells";
 }
 function ramp(u){u=Math.min(1,Math.max(0,u));const A=[[18,52,86],[22,139,157],[247,220,111],[250,243,226]],s=u*3,i=Math.min(2,Math.floor(s)),f=s-i;return "rgb("+[0,1,2].map(c=>Math.round(A[i][c]+(A[i+1][c]-A[i][c])*f)).join(",")+")"}
 function drawMap(){
@@ -225,7 +296,7 @@ function drawMap(){
  const P2D=(kx,ky)=>[ox+(kx+h)/(2*h)*S,oy+S-(ky+h)/(2*h)*S],O=bzOutline();
  if(O){x.strokeStyle="#fff";x.lineWidth=1.5;x.beginPath();O.forEach((p,i)=>{const q=P2D(p[0],p[1]);i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.closePath();x.stroke()}
  x.fillStyle="#fff";x.font="12px "+FONT();x.textBaseline="top";x.fillText(lo.toFixed(2)+" to "+hi.toFixed(2)+" eV",ox+6,oy+5);
- $("mapcap").textContent=(m.dim===3?"Slice k_z = "+(grid.kz*a/(2*PI)).toFixed(2)+"·2π/a · ":"")+"colour: band energy, white line: Brillouin zone";
+ $("mapcap").textContent=(m.dim===3?"Slice k_z = "+(grid.kz*a/(2*PI)).toFixed(2)+"·2π/a · ":"")+"colour: band energy"+(O?", white line: Brillouin zone":" · no first-zone outline on this slice");
 }
 function proj(kx,ky,z,S){const cy=cs(view.yaw),sy=sn(view.yaw),X=kx*cy-ky*sy,Y=kx*sy+ky*cy,cp=cs(view.pitch),sp=sn(view.pitch);return [X*S,-(Y*sp+z*cp)*S]}
 function draw3(){
@@ -279,6 +350,12 @@ function tex2ml(src){
 }
 function renderTex(h){return h.replace(/\$\$([\s\S]+?)\$\$/g,(_,t)=>'<div class="eq"><math display="block">'+tex2ml(t)+"</math></div>").replace(/\$([^$]+?)\$/g,(_,t)=>"<math>"+tex2ml(t)+"</math>")}
 const DOCS={
+rock:String.raw`<p>Rock salt has an fcc Bravais lattice with two ions per primitive cell. The six nearest neighbors lie at $\pm a\mathbf x/2$, $\pm a\mathbf y/2$, $\pm a\mathbf z/2$. This minimal two-band model uses one s-like orbital per ion; its parameters are illustrative, not a fit to NaCl.</p>
+$$H(\mathbf k)=\begin{pmatrix}\varepsilon_A&t f(\mathbf k)\\t f(\mathbf k)&\varepsilon_B\end{pmatrix}$$
+$$f(\mathbf k)=2\left[\cos(k_xa/2)+\cos(k_ya/2)+\cos(k_za/2)\right]$$`,
+wz:String.raw`<p>Wurtzite has a hexagonal lattice with four atoms in its primitive conventional cell. The basis positions are $(0,0,0)$ and $(1/3,1/3,1/2)$ for A; B is displaced by $u c$ along z. The in-plane lattice vectors here are at 60°. The Hamiltonian contains one s-like orbital per site and the four nearest A–B bonds; all bond hoppings are equal.</p>
+$$H_{ij}(\mathbf k)=\varepsilon_i\delta_{ij}+t\sum_{\delta}e^{i\mathbf k\cdot\boldsymbol\delta}$$
+<p>The sum is over the nearest A–B bonds joining orbitals i and j; the reverse hopping is the complex conjugate. The ZnO geometry is approximate. These hopping and on-site energies are illustrative and do not reproduce the material's measured bands.</p>`,
 hex:String.raw`<p>p<sub>z</sub> orbital on sublattice A and B; $\boldsymbol\delta_j$ are the three nearest-neighbour vectors, $\mathbf a_{1,2}$ the lattice vectors.</p>
 $$H(\mathbf k)=\begin{pmatrix}\varepsilon_A-t'g(\mathbf k) & -t\,f(\mathbf k)\\ -t\,f^{*}(\mathbf k) & \varepsilon_B-t'g(\mathbf k)\end{pmatrix}$$
 $$f(\mathbf k)=\sum_{j=1}^{3}e^{i\mathbf k\cdot\boldsymbol\delta_j},\qquad |f|^2=3+g(\mathbf k)$$
@@ -308,6 +385,8 @@ $$E_{\Gamma_{1}}=\frac{E_{s,a}+E_{s,c}}{2}\pm\sqrt{\left(\frac{E_{s,a}-E_{s,c}}{
 const HAC=String.raw`H_{ac}=\begin{pmatrix}V_{ss}g_0&V_{\mathrm{sa,pc}}g_1&V_{\mathrm{sa,pc}}g_2&V_{\mathrm{sa,pc}}g_3&0\\-V_{\mathrm{pa,sc}}g_1&V_{xx}g_0&V_{xy}g_3&V_{xy}g_2&-V_{\mathrm{pa,s*c}}g_1\\-V_{\mathrm{pa,sc}}g_2&V_{xy}g_3&V_{xx}g_0&V_{xy}g_1&-V_{\mathrm{pa,s*c}}g_2\\-V_{\mathrm{pa,sc}}g_3&V_{xy}g_2&V_{xy}g_1&V_{xx}g_0&-V_{\mathrm{pa,s*c}}g_3\\0&V_{\mathrm{s*a,pc}}g_1&V_{\mathrm{s*a,pc}}g_2&V_{\mathrm{s*a,pc}}g_3&0\end{pmatrix}`;
 DOCS.zb=DOCS.zb.replace("PLACEHOLDER",tex2ml(HAC));
 const PINFO={
+rock:String.raw`$\varepsilon_A,\varepsilon_B$: on-site energies; $t$: hopping along each of the six nearest-neighbor bonds; $a$: conventional cubic lattice constant.`,
+wz:String.raw`$\varepsilon_A,\varepsilon_B$: on-site energies; $t$: hopping per bond; $a,c$: hexagonal lattice parameters; $u$: anion displacement in units of $c$.`,
 hex:String.raw`$\varepsilon_A,\varepsilon_B$: on-site energies of sublattices A and B (equal: graphene; $\pm\Delta$: hBN). $t$: nearest-neighbour hopping. $t'$: next-nearest-neighbour hopping. $a$: lattice constant.`,
 mos:String.raw`$\varepsilon_1,\varepsilon_2$: on-site energies of $d_{z^2}$ and of $d_{xy},d_{x^2-y^2}$. $t_0$: $d_{z^2}$–$d_{z^2}$ hopping; $t_1,t_2$: $d_{z^2}$ to $d_{xy}$, $d_{x^2-y^2}$; $t_{11},t_{12},t_{22}$: among $d_{xy},d_{x^2-y^2}$. $t$: nearest, $r$: second, $u$: third neighbour Mo–Mo (set $r=u=0$ for the NN model).`,
 zb:String.raw`$E(\ell,b)$: on-site energy of orbital $\ell=s,p,s^*$ on anion ($b=a$) or cation ($b=c$). $V(s,s)$, $V(x,x)$, $V(x,y)$: nearest-neighbour s–s, p–p diagonal and p–p off-diagonal hoppings. $V(sa,pc)$, $V(pa,sc)$, $V(s^*a,pc)$, $V(pa,s^*c)$: s or s* to p across the anion–cation bond. $a$: cubic lattice constant.`
@@ -318,7 +397,7 @@ function buildParams(){
  for(const [k,lab] of keys){const L=document.createElement("label");L.textContent=lab;const i=document.createElement("input");i.type="number";i.step="0.001";i.dataset.k=k;i.setAttribute("aria-label",lab);i.addEventListener("input",schedule);L.appendChild(i);box.appendChild(L);inputs[k]=i}
 }
 function applyPreset(name){const pr=m.presets[name];a=pr.a;for(const k in inputs)inputs[k].value=k==="a"?pr.a:(pr[k]||0)}
-function readParams(){P={};for(const k in inputs){const v=parseFloat(inputs[k].value);P[k]=isFinite(v)?v:0}a=P.a>0.1?P.a:1}
+function readParams(){P={};for(const k in inputs){const v=parseFloat(inputs[k].value);P[k]=isFinite(v)?v:0}a=P.a>0.1?P.a:1;if(mid==="wz"){P.c=Math.max(.1,P.c);P.u=Math.max(.05,Math.min(.45,P.u));P.bonds=wurtziteBonds(P,a)}}
 function setModel(id,name){
  mid=id;m=MODELS[id];bufs.A=new Float64Array(m.n*m.n);bufs.B=new Float64Array(m.n*m.n);bufs.R=new Float64Array(4*m.n*m.n);
  for(const k in inputs)delete inputs[k];buildParams();
@@ -327,7 +406,7 @@ function setModel(id,name){
 let tm=0;function schedule(){clearTimeout(tm);tm=setTimeout(recompute,140)}
 function recompute(){readParams();calcPath();calcGrid();const ex=readouts();draw(ex)}
 let lastEx=null;
-function draw(ex){if(ex)lastEx=ex;drawBands(lastEx);drawMap();draw3()}
+function draw(ex){if(ex)lastEx=ex;drawBands(lastEx);drawMap();draw3();drawCell()}
 /* ---------- init ---------- */
 (function(){
  const sel=$("model");
@@ -340,6 +419,11 @@ function draw(ex){if(ex)lastEx=ex;drawBands(lastEx);drawMap();draw3()}
  c.addEventListener("pointermove",e=>{if(!dr)return;view.yaw+=(e.clientX-dr[0])*.008;view.pitch=Math.min(PI/2,Math.max(0,view.pitch+(e.clientY-dr[1])*.008));dr=[e.clientX,e.clientY];draw3()});
  c.addEventListener("pointerup",()=>dr=null);
  const rs=()=>{view={yaw:-.6,pitch:1.0};draw3()};$("reset").addEventListener("click",rs);c.addEventListener("dblclick",rs);
+ const cc=$("cCell");let cd=null;
+ cc.addEventListener("pointerdown",e=>{cd=[e.clientX,e.clientY];cc.setPointerCapture(e.pointerId)});
+ cc.addEventListener("pointermove",e=>{if(!cd)return;cellView.yaw+=(e.clientX-cd[0])*.008;cellView.pitch=Math.max(-1.5,Math.min(1.5,cellView.pitch+(e.clientY-cd[1])*.008));cd=[e.clientX,e.clientY];drawCell()});
+ cc.addEventListener("pointerup",()=>cd=null);cc.addEventListener("pointercancel",()=>cd=null);
+ $("resetCell").addEventListener("click",()=>{cellView={yaw:-.65,pitch:.45};drawCell()});
  window.addEventListener("resize",()=>draw());
  setModel("hex","Graphene");
 })();
